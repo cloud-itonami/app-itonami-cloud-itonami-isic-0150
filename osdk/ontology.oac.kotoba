@@ -1,0 +1,116 @@
+; Pure Kotoba S-form Companion Ontology for cloud-itonami/app-itonami-cloud-itonami-isic-0150
+; Conforms to kotoba/oac/v1 S-form (zero EDN reader tags, Data != Authority).
+; Primary executable OSDK SSOT: osdk/ontology.mts + osdk/runtime.mts
+
+(ontology cloud.itonami.mixedfarmingoperations.ontology
+  (:version 1)
+  (:schema-version "kotoba/oac/v1")
+  (:status :active-companion)
+  (:as-of "2026-12-15")
+  (:authority "cloud-itonami/app-itonami-cloud-itonami-isic-0150")
+  (:iri-base "https://itonami.cloud/ns/mixed-farming-operations#")
+
+  (class :mixed-farming-operations/FarmOperation
+    (:extends [:kotoba/Resource])
+    (:implements [:mixed-farming-operations/DomainGovernedArtifact])
+    (:primary-key :mixed-farming-operations/entityId)
+    (:required [:mixed-farming-operations/entityId :mixed-farming-operations/isicCode :mixed-farming-operations/standardGrossMargin :mixed-farming-operations/governorStatus :mixed-farming-operations/active])
+    (:invariant "A governor decision is only committed when both crop-field and herd records pass their respective phase-gate checks and no cost-threshold vi")
+    (:meaning "Governor-gated decision authority that enforces the itonami actor pattern (advise -> govern -> phase-gate -> commit | escalate | hold) for m"))
+
+  (class :mixed-farming-operations/CropFieldRecord
+    (:extends [:kotoba/Resource])
+    (:implements [:mixed-farming-operations/DomainGovernedArtifact])
+    (:primary-key :mixed-farming-operations/entityId)
+    (:required [:mixed-farming-operations/entityId :mixed-farming-operations/fieldName :mixed-farming-operations/cropType :mixed-farming-operations/plantedAreaHectares :mixed-farming-operations/expectedYield :mixed-farming-operations/lastUpdated])
+    (:invariant "Advice is only generated when the operation is in the 'advising' phase and all linked records have been updated within the current operation")
+    (:meaning "Advisory layer that produces recommendations for field operations, veterinary scheduling, and supply procurement based on current crop and h"))
+
+  (class :mixed-farming-operations/HerdRecord
+    (:extends [:kotoba/Resource])
+    (:implements [:mixed-farming-operations/DomainGovernedArtifact])
+    (:primary-key :mixed-farming-operations/entityId)
+    (:required [:mixed-farming-operations/entityId :mixed-farming-operations/herdName :mixed-farming-operations/animalType :mixed-farming-operations/animalCount :mixed-farming-operations/healthStatus :mixed-farming-operations/lastInspection])
+    (:invariant "An operation cannot be registered if its standard gross margin does not fall within the mixed-farming band (neither crop nor livestock activ")
+    (:meaning "Registry module that maintains the allowlist of closed operations and validates new registrations against ISIC 0150 classification criteria."))
+
+  (class :mixed-farming-operations/FieldOperationSchedule
+    (:extends [:kotoba/Resource])
+    (:implements [:mixed-farming-operations/DomainGovernedArtifact])
+    (:primary-key :mixed-farming-operations/entityId)
+    (:required [:mixed-farming-operations/entityId :mixed-farming-operations/operationType :mixed-farming-operations/scheduledDate :mixed-farming-operations/estimatedDurationHours :mixed-farming-operations/completed :mixed-farming-operations/assignedRobot])
+    (:invariant "Phase transitions are strictly unidirectional and require governor approval; no operation may skip the phase-gate step.")
+    (:meaning "State machine tracking the lifecycle phase of a farm operation through the governor-gated pipeline: advising, governing, phase-gating, commi"))
+
+  (class :mixed-farming-operations/VeterinaryVisit
+    (:extends [:kotoba/Resource])
+    (:implements [:mixed-farming-operations/DomainGovernedArtifact])
+    (:primary-key :mixed-farming-operations/entityId)
+    (:required [:mixed-farming-operations/entityId :mixed-farming-operations/visitType :mixed-farming-operations/scheduledDate :mixed-farming-operations/treatmentNotes :mixed-farming-operations/followUpRequired :mixed-farming-operations/completedAt])
+    (:invariant "Facts are recomputed idempotently from source records; no fact is stored independently of its underlying crop-field or herd data.")
+    (:meaning "Pure-function fact extraction layer that derives operational facts (yield estimates, health scores, procurement needs) from raw crop-field a"))
+
+  (class :mixed-farming-operations/SupplyProcurement
+    (:extends [:kotoba/Resource])
+    (:implements [:mixed-farming-operations/DomainGovernedArtifact])
+    (:primary-key :mixed-farming-operations/entityId)
+    (:required [:mixed-farming-operations/entityId :mixed-farming-operations/supplyCategory :mixed-farming-operations/quantity :mixed-farming-operations/unitCost :mixed-farming-operations/procured :mixed-farming-operations/orderDate])
+    (:invariant "Data != Authority; requires VALIDATE_ONLY before execution.")
+    (:meaning "A procurement record for supplies needed by the mixed-farming operation, covering feed, seeds, veterinary medicines, and equipment."))
+
+  (relation :mixed-farming-operations/farmOperationHasCropField
+    (:from :mixed-farming-operations/FarmOperation)
+    (:to :mixed-farming-operations/CropFieldRecord)
+    (:foreign-key :mixed-farming-operations/entityId))
+
+  (relation :mixed-farming-operations/farmOperationHasHerd
+    (:from :mixed-farming-operations/FarmOperation)
+    (:to :mixed-farming-operations/HerdRecord)
+    (:foreign-key :mixed-farming-operations/entityId))
+
+  (relation :mixed-farming-operations/cropFieldHasScheduledOperation
+    (:from :mixed-farming-operations/CropFieldRecord)
+    (:to :mixed-farming-operations/FieldOperationSchedule)
+    (:foreign-key :mixed-farming-operations/entityId))
+
+  (relation :mixed-farming-operations/herdHasVeterinaryVisit
+    (:from :mixed-farming-operations/HerdRecord)
+    (:to :mixed-farming-operations/VeterinaryVisit)
+    (:foreign-key :mixed-farming-operations/entityId))
+
+  (relation :mixed-farming-operations/farmOperationRequiresSupply
+    (:from :mixed-farming-operations/FarmOperation)
+    (:to :mixed-farming-operations/SupplyProcurement)
+    (:foreign-key :mixed-farming-operations/entityId))
+
+  (action :mixed-farming-operations/register-mixed-farming-operation
+    (:target :mixed-farming-operations/FarmOperation)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Registers a new mixed-farming operation under ISIC 0150, validating that neither crop nor livestock activity dominates the standard gross margin, and initiates the governor-gated a"))
+
+  (action :mixed-farming-operations/schedule-field-operation
+    (:target :mixed-farming-operations/FieldOperationSchedule)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Creates a new field operation schedule entry for a crop field, assigning the farm-management robot and validating timing against existing operations."))
+
+  (action :mixed-farming-operations/log-veterinary-visit
+    (:target :mixed-farming-operations/VeterinaryVisit)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Records a veterinary visit outcome for a herd, updating health status and triggering follow-up scheduling if required."))
+
+  (action :mixed-farming-operations/approve-supply-procurement
+    (:target :mixed-farming-operations/SupplyProcurement)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Approves a pending supply procurement order, verifying cost thresholds and closed-operation allowlist constraints via the registry module."))
+
+  (action :mixed-farming-operations/escalate-governor-decision
+    (:target :mixed-farming-operations/FarmOperation)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Escalates a farm operation from the governor phase-gate to human review when the MixedFarmingOperationsGovernor cannot autonomously commit a decision."))
+
+)
